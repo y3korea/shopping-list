@@ -5,16 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>🛒 쇼핑 리스트</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <style>
-    .checked-item { text-decoration: line-through; }
-  </style>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-100 p-4 sm:p-8">
   <div class="max-w-md mx-auto">
     <!-- Header -->
     <div class="text-center mb-8">
       <h1 class="text-3xl font-bold text-emerald-800 mb-2">🛒 쇼핑 리스트</h1>
-      <p class="text-emerald-600" id="status">0개 남음 · 0개 완료</p>
+      <p class="text-emerald-600" id="status">로딩 중...</p>
     </div>
 
     <!-- Input Section -->
@@ -44,14 +42,38 @@
     >
       완료된 항목 모두 삭제
     </button>
+
+    <!-- Supabase 연결 상태 -->
+    <div id="connectionStatus" class="mt-4 text-center text-sm text-gray-500"></div>
   </div>
 
   <script>
-    let items = [
-      { id: 1, text: '우유', checked: false },
-      { id: 2, text: '계란', checked: false },
-      { id: 3, text: '식빵', checked: true },
-    ];
+    // Supabase 설정
+    const SUPABASE_URL = 'https://jtdxvsjzhcdkvbmdfkor.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0ZHh2c2p6aGNka3ZibWRma29yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc0Mzc4MDQsImV4cCI6MjA4MzAxMzgwNH0.gXhjlKUfboqOIntcEe6TggZAVhFsITgsPzfgpKnaCJk';
+    
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    
+    let items = [];
+
+    // 데이터 로드
+    async function loadItems() {
+      try {
+        const { data, error } = await supabase
+          .from('shopping_items')
+          .select('*')
+          .order('created_at', { ascending: true });
+        
+        if (error) throw error;
+        
+        items = data;
+        document.getElementById('connectionStatus').innerHTML = '🟢 Supabase 연결됨';
+        render();
+      } catch (error) {
+        console.error('Error loading items:', error);
+        document.getElementById('connectionStatus').innerHTML = '🔴 연결 오류: ' + error.message;
+      }
+    }
 
     function render() {
       const listEl = document.getElementById('itemsList');
@@ -120,36 +142,82 @@
       `).join('');
     }
 
-    function addItem() {
+    async function addItem() {
       const input = document.getElementById('itemInput');
       const text = input.value.trim();
       if (!text) return;
       
-      items.push({
-        id: Date.now(),
-        text: text,
-        checked: false
-      });
+      try {
+        const { data, error } = await supabase
+          .from('shopping_items')
+          .insert([{ text: text, checked: false }])
+          .select();
+        
+        if (error) throw error;
+        
+        items.push(data[0]);
+        input.value = '';
+        render();
+      } catch (error) {
+        console.error('Error adding item:', error);
+        alert('아이템 추가 실패: ' + error.message);
+      }
+    }
+
+    async function toggleItem(id) {
+      const item = items.find(i => i.id === id);
+      if (!item) return;
       
-      input.value = '';
-      render();
+      try {
+        const { error } = await supabase
+          .from('shopping_items')
+          .update({ checked: !item.checked, updated_at: new Date().toISOString() })
+          .eq('id', id);
+        
+        if (error) throw error;
+        
+        item.checked = !item.checked;
+        render();
+      } catch (error) {
+        console.error('Error toggling item:', error);
+        alert('상태 변경 실패: ' + error.message);
+      }
     }
 
-    function toggleItem(id) {
-      items = items.map(item => 
-        item.id === id ? { ...item, checked: !item.checked } : item
-      );
-      render();
+    async function deleteItem(id) {
+      try {
+        const { error } = await supabase
+          .from('shopping_items')
+          .delete()
+          .eq('id', id);
+        
+        if (error) throw error;
+        
+        items = items.filter(item => item.id !== id);
+        render();
+      } catch (error) {
+        console.error('Error deleting item:', error);
+        alert('삭제 실패: ' + error.message);
+      }
     }
 
-    function deleteItem(id) {
-      items = items.filter(item => item.id !== id);
-      render();
-    }
-
-    function clearCompleted() {
-      items = items.filter(item => !item.checked);
-      render();
+    async function clearCompleted() {
+      const checkedIds = items.filter(item => item.checked).map(item => item.id);
+      
+      try {
+        const { error } = await supabase
+          .from('shopping_items')
+          .delete()
+          .in('id', checkedIds);
+        
+        if (error) throw error;
+        
+        items = items.filter(item => !item.checked);
+        render();
+      } catch (error) {
+        console.error('Error clearing completed:', error);
+        alert('일괄 삭제 실패: ' + error.message);
+      }
     }
 
     // Enter key support
@@ -157,8 +225,8 @@
       if (e.key === 'Enter') addItem();
     });
 
-    // Initial render
-    render();
+    // 초기 로드
+    loadItems();
   </script>
 </body>
 </html>
