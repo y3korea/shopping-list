@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>🛒 쇼핑 리스트</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body class="min-h-screen bg-gradient-to-br from-emerald-50 to-teal-100 p-4 sm:p-8">
   <div class="max-w-md mx-auto">
@@ -43,7 +42,7 @@
       완료된 항목 모두 삭제
     </button>
 
-    <!-- Supabase 연결 상태 -->
+    <!-- Connection Status -->
     <div id="connectionStatus" class="mt-4 text-center text-sm text-gray-500"></div>
   </div>
 
@@ -52,26 +51,46 @@
     const SUPABASE_URL = 'https://jtdxvsjzhcdkvbmdfkor.supabase.co';
     const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imp0ZHh2c2p6aGNka3ZibWRma29yIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Njc0Mzc4MDQsImV4cCI6MjA4MzAxMzgwNH0.gXhjlKUfboqOIntcEe6TggZAVhFsITgsPzfgpKnaCJk';
     
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-    
     let items = [];
+
+    // Supabase REST API 호출 함수
+    async function supabaseRequest(endpoint, options = {}) {
+      const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
+      const headers = {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'return=representation'
+      };
+      
+      const response = await fetch(url, {
+        ...options,
+        headers: { ...headers, ...options.headers }
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        throw new Error(`API Error: ${response.status} - ${errorText}`);
+      }
+      
+      const text = await response.text();
+      return text ? JSON.parse(text) : null;
+    }
 
     // 데이터 로드
     async function loadItems() {
       try {
-        const { data, error } = await supabase
-          .from('shopping_items')
-          .select('*')
-          .order('created_at', { ascending: true });
+        console.log('Loading items...');
+        const data = await supabaseRequest('shopping_items?select=*&order=created_at.asc');
+        console.log('Loaded:', data);
         
-        if (error) throw error;
-        
-        items = data;
+        items = data || [];
         document.getElementById('connectionStatus').innerHTML = '🟢 Supabase 연결됨';
         render();
       } catch (error) {
         console.error('Error loading items:', error);
         document.getElementById('connectionStatus').innerHTML = '🔴 연결 오류: ' + error.message;
+        document.getElementById('status').textContent = '오류 발생';
       }
     }
 
@@ -148,14 +167,14 @@
       if (!text) return;
       
       try {
-        const { data, error } = await supabase
-          .from('shopping_items')
-          .insert([{ text: text, checked: false }])
-          .select();
+        const data = await supabaseRequest('shopping_items', {
+          method: 'POST',
+          body: JSON.stringify({ text: text, checked: false })
+        });
         
-        if (error) throw error;
-        
-        items.push(data[0]);
+        if (data && data.length > 0) {
+          items.push(data[0]);
+        }
         input.value = '';
         render();
       } catch (error) {
@@ -168,15 +187,15 @@
       const item = items.find(i => i.id === id);
       if (!item) return;
       
+      const newChecked = !item.checked;
+      
       try {
-        const { error } = await supabase
-          .from('shopping_items')
-          .update({ checked: !item.checked, updated_at: new Date().toISOString() })
-          .eq('id', id);
+        await supabaseRequest(`shopping_items?id=eq.${id}`, {
+          method: 'PATCH',
+          body: JSON.stringify({ checked: newChecked, updated_at: new Date().toISOString() })
+        });
         
-        if (error) throw error;
-        
-        item.checked = !item.checked;
+        item.checked = newChecked;
         render();
       } catch (error) {
         console.error('Error toggling item:', error);
@@ -186,12 +205,9 @@
 
     async function deleteItem(id) {
       try {
-        const { error } = await supabase
-          .from('shopping_items')
-          .delete()
-          .eq('id', id);
-        
-        if (error) throw error;
+        await supabaseRequest(`shopping_items?id=eq.${id}`, {
+          method: 'DELETE'
+        });
         
         items = items.filter(item => item.id !== id);
         render();
@@ -205,12 +221,11 @@
       const checkedIds = items.filter(item => item.checked).map(item => item.id);
       
       try {
-        const { error } = await supabase
-          .from('shopping_items')
-          .delete()
-          .in('id', checkedIds);
-        
-        if (error) throw error;
+        for (const id of checkedIds) {
+          await supabaseRequest(`shopping_items?id=eq.${id}`, {
+            method: 'DELETE'
+          });
+        }
         
         items = items.filter(item => !item.checked);
         render();
