@@ -41,9 +41,6 @@
     >
       완료된 항목 모두 삭제
     </button>
-
-    <!-- Connection Status -->
-    <div id="connectionStatus" class="mt-4 text-center text-sm text-gray-500"></div>
   </div>
 
   <script>
@@ -55,10 +52,10 @@
 
     // Supabase REST API 호출 함수
     async function supabaseRequest(endpoint, options = {}) {
-      const url = `${SUPABASE_URL}/rest/v1/${endpoint}`;
+      const url = SUPABASE_URL + '/rest/v1/' + endpoint;
       const headers = {
         'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
         'Content-Type': 'application/json',
         'Prefer': 'return=representation'
       };
@@ -70,7 +67,7 @@
       
       if (!response.ok) {
         const errorText = await response.text();
-        throw new Error(`API Error: ${response.status} - ${errorText}`);
+        throw new Error('API Error: ' + response.status);
       }
       
       const text = await response.text();
@@ -80,17 +77,11 @@
     // 데이터 로드
     async function loadItems() {
       try {
-        console.log('Loading items...');
         const data = await supabaseRequest('shopping_items?select=*&order=created_at.asc');
-        console.log('Loaded:', data);
-        
         items = data || [];
-        document.getElementById('connectionStatus').innerHTML = '🟢 Supabase 연결됨';
         render();
       } catch (error) {
-        console.error('Error loading items:', error);
-        document.getElementById('connectionStatus').innerHTML = '🔴 연결 오류: ' + error.message;
-        document.getElementById('status').textContent = '오류 발생';
+        document.getElementById('status').textContent = '연결 오류';
       }
     }
 
@@ -99,66 +90,39 @@
       const statusEl = document.getElementById('status');
       const clearBtn = document.getElementById('clearBtn');
       
-      const uncheckedCount = items.filter(item => !item.checked).length;
-      const checkedCount = items.filter(item => item.checked).length;
+      const uncheckedCount = items.filter(function(item) { return !item.checked; }).length;
+      const checkedCount = items.filter(function(item) { return item.checked; }).length;
       
-      statusEl.textContent = `${uncheckedCount}개 남음 · ${checkedCount}개 완료`;
+      statusEl.textContent = uncheckedCount + '개 남음 · ' + checkedCount + '개 완료';
       
       if (checkedCount > 0) {
         clearBtn.classList.remove('hidden');
-        clearBtn.textContent = `완료된 항목 모두 삭제 (${checkedCount}개)`;
+        clearBtn.textContent = '완료된 항목 모두 삭제 (' + checkedCount + '개)';
       } else {
         clearBtn.classList.add('hidden');
       }
 
       if (items.length === 0) {
-        listEl.innerHTML = `
-          <div class="text-center py-12 text-emerald-400">
-            <p class="text-5xl mb-4">📝</p>
-            <p>리스트가 비어있어요</p>
-            <p class="text-sm">위에서 아이템을 추가해보세요!</p>
-          </div>
-        `;
+        listEl.innerHTML = '<div class="text-center py-12 text-emerald-400"><p class="text-5xl mb-4">📝</p><p>리스트가 비어있어요</p><p class="text-sm">위에서 아이템을 추가해보세요!</p></div>';
         return;
       }
 
-      listEl.innerHTML = items.map(item => `
-        <div class="flex items-center gap-3 p-4 rounded-xl shadow-sm transition-all ${
-          item.checked 
-            ? 'bg-emerald-100/50 border border-emerald-200' 
-            : 'bg-white border border-gray-100'
-        }">
-          <button
-            onclick="toggleItem(${item.id})"
-            class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ${
-              item.checked
-                ? 'bg-emerald-500 border-emerald-500 text-white'
-                : 'border-gray-300 hover:border-emerald-400'
-            }"
-          >
-            ${item.checked ? `
-              <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" />
-              </svg>
-            ` : ''}
-          </button>
-          <span class="flex-1 text-lg transition-all ${
-            item.checked 
-              ? 'text-emerald-600/60 line-through' 
-              : 'text-gray-700'
-          }">
-            ${item.text}
-          </span>
-          <button
-            onclick="deleteItem(${item.id})"
-            class="w-8 h-8 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition-colors"
-          >
-            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-            </svg>
-          </button>
-        </div>
-      `).join('');
+      let html = '';
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i];
+        const bgClass = item.checked ? 'bg-emerald-100/50 border border-emerald-200' : 'bg-white border border-gray-100';
+        const btnClass = item.checked ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-gray-300 hover:border-emerald-400';
+        const textClass = item.checked ? 'text-emerald-600/60 line-through' : 'text-gray-700';
+        const checkIcon = item.checked ? '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="3" d="M5 13l4 4L19 7" /></svg>' : '';
+        
+        html += '<div class="flex items-center gap-3 p-4 rounded-xl shadow-sm transition-all ' + bgClass + '">';
+        html += '<button onclick="toggleItem(' + item.id + ')" class="w-6 h-6 rounded-full border-2 flex items-center justify-center transition-all ' + btnClass + '">' + checkIcon + '</button>';
+        html += '<span class="flex-1 text-lg transition-all ' + textClass + '">' + item.text + '</span>';
+        html += '<button onclick="deleteItem(' + item.id + ')" class="w-8 h-8 rounded-lg text-gray-400 hover:text-red-500 hover:bg-red-50 flex items-center justify-center transition-colors">';
+        html += '<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>';
+        html += '</button></div>';
+      }
+      listEl.innerHTML = html;
     }
 
     async function addItem() {
@@ -178,65 +142,59 @@
         input.value = '';
         render();
       } catch (error) {
-        console.error('Error adding item:', error);
-        alert('아이템 추가 실패: ' + error.message);
+        alert('추가 실패');
       }
     }
 
     async function toggleItem(id) {
-      const item = items.find(i => i.id === id);
+      const item = items.find(function(i) { return i.id === id; });
       if (!item) return;
       
-      const newChecked = !item.checked;
-      
       try {
-        await supabaseRequest(`shopping_items?id=eq.${id}`, {
+        await supabaseRequest('shopping_items?id=eq.' + id, {
           method: 'PATCH',
-          body: JSON.stringify({ checked: newChecked, updated_at: new Date().toISOString() })
+          body: JSON.stringify({ checked: !item.checked })
         });
         
-        item.checked = newChecked;
+        item.checked = !item.checked;
         render();
       } catch (error) {
-        console.error('Error toggling item:', error);
-        alert('상태 변경 실패: ' + error.message);
+        alert('변경 실패');
       }
     }
 
     async function deleteItem(id) {
       try {
-        await supabaseRequest(`shopping_items?id=eq.${id}`, {
+        await supabaseRequest('shopping_items?id=eq.' + id, {
           method: 'DELETE'
         });
         
-        items = items.filter(item => item.id !== id);
+        items = items.filter(function(item) { return item.id !== id; });
         render();
       } catch (error) {
-        console.error('Error deleting item:', error);
-        alert('삭제 실패: ' + error.message);
+        alert('삭제 실패');
       }
     }
 
     async function clearCompleted() {
-      const checkedIds = items.filter(item => item.checked).map(item => item.id);
+      const checkedItems = items.filter(function(item) { return item.checked; });
       
       try {
-        for (const id of checkedIds) {
-          await supabaseRequest(`shopping_items?id=eq.${id}`, {
+        for (let i = 0; i < checkedItems.length; i++) {
+          await supabaseRequest('shopping_items?id=eq.' + checkedItems[i].id, {
             method: 'DELETE'
           });
         }
         
-        items = items.filter(item => !item.checked);
+        items = items.filter(function(item) { return !item.checked; });
         render();
       } catch (error) {
-        console.error('Error clearing completed:', error);
-        alert('일괄 삭제 실패: ' + error.message);
+        alert('삭제 실패');
       }
     }
 
     // Enter key support
-    document.getElementById('itemInput').addEventListener('keypress', (e) => {
+    document.getElementById('itemInput').addEventListener('keypress', function(e) {
       if (e.key === 'Enter') addItem();
     });
 
